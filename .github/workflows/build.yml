@@ -7,6 +7,10 @@ on:
         description: Also build the Linux aarch64 clickgui zip
         type: boolean
         default: false
+      drasl_redirect:
+        description: Redirect auth servers to Drasl (localhost.localhost)
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -50,10 +54,45 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev libudev-dev libx11-dev libxkbcommon-dev libwayland-dev
 
-      - run: tools/build_desktop.sh --features desktop_clickgui,cem,render_lod,multi_language,gamepad,eagler,self_update,profiling,alloc_diag,deadlock-detection
+      - name: Redirect auth servers to Drasl
+        if: inputs.drasl_redirect
+        run: |
+          set -euo pipefail
+          # what -> what it becomes
+          declare -A endpoints=(
+            ["https://authserver.mojang.com"]="http://localhost.localhost/auth"
+            ["https://api.mojang.com"]="http://localhost.localhost/account"
+            ["https://api.minecraftservices.com"]="http://localhost.localhost/account"
+            ["https://sessionserver.mojang.com"]="http://localhost.localhost/session"
+            ["https://services.mojang.com"]="http://localhost.localhost/services"
+          )
+
+          # Find files containing at least one of the original hosts.
+          files="$(grep -rlE 'https://(authserver|api|sessionserver|services)\.mojang\.com|https://api\.minecraftservices\.com' \
+            --include='*.rs' --include='*.toml' --include='*.json' --include='*.yml' --include='*.yaml' \
+            --include='*.sh' --include='*.kt' --include='*.java' --include='*.gradle' --include='*.properties' \
+            . || true)"
+
+          if [ -z "$files" ]; then
+            echo "No original auth endpoints found in the code — nothing to patch."
+            exit 0
+          fi
+
+          echo "Patching:"
+          echo "$files"
+          for from in "${!endpoints[@]}"; do
+            sed -i "s|${from}|${endpoints[$from]}|g" $files
+          done
+
+          # Sanity check: the Drasl hosts must now be present, Mojang hosts must be gone.
+          if grep -rnE 'https://(authserver|api|sessionserver|services)\.mojang\.com|https://api\.minecraftservices\.com' \
+              --include='*.rs' . ; then
+            echo "::warning::Some original endpoints are still referenced in .rs files"
+          fi
+          echo "Redirected endpoints:"
+          grep -rn "localhost.localhost" --include='*.rs' . | head -n 20
 
       - run: tools/build_desktop.sh --features desktop_clickgui,cem,render_lod,multi_language,gamepad,eagler,self_update,profiling,alloc_diag,deadlock-detection
-
 
       - uses: actions/upload-artifact@v4
         with:
@@ -81,6 +120,41 @@ jobs:
       - run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends pkg-config zip libasound2-dev libudev-dev libx11-dev libxkbcommon-dev libwayland-dev
+
+      - name: Redirect auth servers to Drasl
+        if: inputs.drasl_redirect
+        run: |
+          set -euo pipefail
+          declare -A endpoints=(
+            ["https://authserver.mojang.com"]="http://localhost.localhost/auth"
+            ["https://api.mojang.com"]="http://localhost.localhost/account"
+            ["https://api.minecraftservices.com"]="http://localhost.localhost/account"
+            ["https://sessionserver.mojang.com"]="http://localhost.localhost/session"
+            ["https://services.mojang.com"]="http://localhost.localhost/services"
+          )
+
+          files="$(grep -rlE 'https://(authserver|api|sessionserver|services)\.mojang\.com|https://api\.minecraftservices\.com' \
+            --include='*.rs' --include='*.toml' --include='*.json' --include='*.yml' --include='*.yaml' \
+            --include='*.sh' --include='*.kt' --include='*.java' --include='*.gradle' --include='*.properties' \
+            . || true)"
+
+          if [ -z "$files" ]; then
+            echo "No original auth endpoints found in the code — nothing to patch."
+            exit 0
+          fi
+
+          echo "Patching:"
+          echo "$files"
+          for from in "${!endpoints[@]}"; do
+            sed -i "s|${from}|${endpoints[$from]}|g" $files
+          done
+
+          if grep -rnE 'https://(authserver|api|sessionserver|services)\.mojang\.com|https://api\.minecraftservices\.com' \
+              --include='*.rs' . ; then
+            echo "::warning::Some original endpoints are still referenced in .rs files"
+          fi
+          echo "Redirected endpoints:"
+          grep -rn "localhost.localhost" --include='*.rs' . | head -n 20
 
       - run: tools/build_desktop.sh --features desktop_clickgui
 
