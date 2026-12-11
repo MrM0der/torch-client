@@ -258,17 +258,18 @@ jobs:
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ndk" >> "$GITHUB_ENV"
 
       - env:
-          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-          ANDROID_KS_PASS: ${{ secrets.ANDROID_KS_PASS }}
-          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KS_PASS: android
+          ANDROID_KEY_PASS: android
+          ANDROID_KEY_ALIAS: androiddebugkey
         run: |
-          if [ -z "$KEYSTORE" ]; then
-            echo "the ANDROID_KEYSTORE_B64 secret is not set" >&2
-            exit 1
-          fi
-          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.keystore"
-          RELEASE=1 ANDROID_DEBUG_KEYSTORE="$RUNNER_TEMP/release.keystore" tools/build_android.sh --features android,cem,render_lod,multi_language,gamepad,eagler,self_update,profiling,alloc_diag,deadlock-detection
+          keytool -genkeypair -v \
+            -keystore "$RUNNER_TEMP/debug.keystore" \
+            -storepass android -keypass android \
+            -alias androiddebugkey \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+          RELEASE=1 ANDROID_DEBUG_KEYSTORE="$RUNNER_TEMP/debug.keystore" \
+            tools/build_android.sh --features android,cem,render_lod,multi_language,gamepad,eagler,self_update,profiling,alloc_diag,deadlock-detection
 
       - uses: actions/upload-artifact@v4
         with:
