@@ -58,39 +58,55 @@ jobs:
         if: inputs.drasl_redirect
         run: |
           set -euo pipefail
-          # what -> what it becomes
-          declare -A endpoints=(
-            ["https://authserver.mojang.com"]="http://localhost.localhost/auth"
-            ["https://api.mojang.com"]="http://localhost.localhost/account"
-            ["https://api.minecraftservices.com"]="http://localhost.localhost/account"
-            ["https://sessionserver.mojang.com"]="http://localhost.localhost/session"
-            ["https://services.mojang.com"]="http://localhost.localhost/services"
+          # Порядок важен: более длинные шаблоны (с портом, minecraftservices) — первыми,
+          # затем URL, и только в конце «голые» имена хостов из allowlist-ов.
+          replacements=(
+            "https://sessionserver.mojang.com:444|http://localhost.localhost/session"
+            "https://sessionserver.mojang.com|http://localhost.localhost/session"
+            "https://authserver.mojang.com|http://localhost.localhost/auth"
+            "https://api.minecraftservices.com|http://localhost.localhost/services"
+            "https://services.mojang.com|http://localhost.localhost/services"
+            "https://api.mojang.com|http://localhost.localhost/account"
+            '"api.minecraftservices.com"|localhost.localhost'
+            '"sessionserver.mojang.com"|localhost.localhost'
           )
 
-          # Find files containing at least one of the original hosts.
+          # Дырка в skins.rs: скины Drasl отбрасывались из-за жёсткого белого списка
+          # текстурных доменов — добавляем наш домен.
+          sed -i 's|"\.mojang\.com"\];|".mojang.com", "localhost.localhost"];|' src/client/skins.rs
+
           files="$(grep -rlE 'https://(authserver|api|sessionserver|services)\.mojang\.com|https://api\.minecraftservices\.com' \
-            --include='*.rs' --include='*.toml' --include='*.json' --include='*.yml' --include='*.yaml' \
-            --include='*.sh' --include='*.kt' --include='*.java' --include='*.gradle' --include='*.properties' \
-            . || true)"
+            --include='*.rs' --include='*.toml' --include='*.json' \
+            --include='*.kt' --include='*.java' --include='*.gradle' --include='*.properties' \
+            . | grep -v '^./.github/' || true)"
 
           if [ -z "$files" ]; then
             echo "No original auth endpoints found in the code — nothing to patch."
-            exit 0
+          else
+            echo "Patching:"
+            echo "$files"
+            for pair in "${replacements[@]}"; do
+              from="${pair%%|*}"
+              to="${pair#*|}"
+              sed -i "s|${from}|${to}|g" $files
+            done
           fi
 
-          echo "Patching:"
-          echo "$files"
-          for from in "${!endpoints[@]}"; do
-            sed -i "s|${from}|${endpoints[$from]}|g" $files
-          done
+          # Дырка в eagler-транспорте: он принимает только хосты из ALLOWED_HOSTS,
+          # а после замены туда запросы уже идут на localhost.localhost.
+          sed -i -e 's|"api\.minecraftservices\.com"|"localhost.localhost"|g' \
+                 -e 's|"sessionserver\.mojang\.com"|"localhost.localhost"|g' \
+              src/eagler/https.rs
 
-          # Sanity check: the Drasl hosts must now be present, Mojang hosts must be gone.
+          # Санити: Mojang-хостов в исходниках остаться не должно.
           if grep -rnE 'https://(authserver|api|sessionserver|services)\.mojang\.com|https://api\.minecraftservices\.com' \
               --include='*.rs' . ; then
             echo "::warning::Some original endpoints are still referenced in .rs files"
           fi
           echo "Redirected endpoints:"
-          grep -rn "localhost.localhost" --include='*.rs' . | head -n 20
+          grep -rn "localhost.localhost" --include='*.rs' . | head -n 30
+
+      - run: tools/build_desktop.sh --features desktop_clickgui,cem,render_lod,multi_language,gamepad,eagler,self_update,profiling,alloc_diag,deadlock-detection
 
       - run: tools/build_desktop.sh --features desktop_clickgui,cem,render_lod,multi_language,gamepad,eagler,self_update,profiling,alloc_diag,deadlock-detection
 
@@ -125,36 +141,46 @@ jobs:
         if: inputs.drasl_redirect
         run: |
           set -euo pipefail
-          declare -A endpoints=(
-            ["https://authserver.mojang.com"]="http://localhost.localhost/auth"
-            ["https://api.mojang.com"]="http://localhost.localhost/account"
-            ["https://api.minecraftservices.com"]="http://localhost.localhost/account"
-            ["https://sessionserver.mojang.com"]="http://localhost.localhost/session"
-            ["https://services.mojang.com"]="http://localhost.localhost/services"
+          replacements=(
+            "https://sessionserver.mojang.com:444|http://localhost.localhost/session"
+            "https://sessionserver.mojang.com|http://localhost.localhost/session"
+            "https://authserver.mojang.com|http://localhost.localhost/auth"
+            "https://api.minecraftservices.com|http://localhost.localhost/services"
+            "https://services.mojang.com|http://localhost.localhost/services"
+            "https://api.mojang.com|http://localhost.localhost/account"
+            '"api.minecraftservices.com"|localhost.localhost'
+            '"sessionserver.mojang.com"|localhost.localhost'
           )
 
+          sed -i 's|"\.mojang\.com"\];|".mojang.com", "localhost.localhost"];|' src/client/skins.rs
+
           files="$(grep -rlE 'https://(authserver|api|sessionserver|services)\.mojang\.com|https://api\.minecraftservices\.com' \
-            --include='*.rs' --include='*.toml' --include='*.json' --include='*.yml' --include='*.yaml' \
-            --include='*.sh' --include='*.kt' --include='*.java' --include='*.gradle' --include='*.properties' \
-            . || true)"
+            --include='*.rs' --include='*.toml' --include='*.json' \
+            --include='*.kt' --include='*.java' --include='*.gradle' --include='*.properties' \
+            . | grep -v '^./.github/' || true)"
 
           if [ -z "$files" ]; then
             echo "No original auth endpoints found in the code — nothing to patch."
-            exit 0
+          else
+            echo "Patching:"
+            echo "$files"
+            for pair in "${replacements[@]}"; do
+              from="${pair%%|*}"
+              to="${pair#*|}"
+              sed -i "s|${from}|${to}|g" $files
+            done
           fi
 
-          echo "Patching:"
-          echo "$files"
-          for from in "${!endpoints[@]}"; do
-            sed -i "s|${from}|${endpoints[$from]}|g" $files
-          done
+          sed -i -e 's|"api\.minecraftservices\.com"|"localhost.localhost"|g' \
+                 -e 's|"sessionserver\.mojang\.com"|"localhost.localhost"|g' \
+              src/eagler/https.rs
 
           if grep -rnE 'https://(authserver|api|sessionserver|services)\.mojang\.com|https://api\.minecraftservices\.com' \
               --include='*.rs' . ; then
             echo "::warning::Some original endpoints are still referenced in .rs files"
           fi
           echo "Redirected endpoints:"
-          grep -rn "localhost.localhost" --include='*.rs' . | head -n 20
+          grep -rn "localhost.localhost" --include='*.rs' . | head -n 30
 
       - run: tools/build_desktop.sh --features desktop_clickgui
 
