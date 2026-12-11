@@ -50,8 +50,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev libudev-dev libx11-dev libxkbcommon-dev libwayland-dev
 
-      - run: tools/build_desktop.sh --all-features
-      - run: tools/build_desktop.sh --all-features
+      - run: tools/build_desktop.sh --features desktop_clickgui,cem,render_lod,multi_language,gamepad,eagler,self_update,profiling,alloc_diag,deadlock-detection
+
+      - run: tools/build_desktop.sh --features desktop_clickgui,cem,render_lod,multi_language,gamepad,eagler,self_update,profiling,alloc_diag,deadlock-detection
+
 
       - uses: actions/upload-artifact@v4
         with:
