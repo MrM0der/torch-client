@@ -72,8 +72,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev libudev-dev libx11-dev libxkbcommon-dev libwayland-dev
 
-      - run: tools/build_desktop.sh --features desktop
-      - run: tools/build_desktop.sh --features desktop_clickgui
+      - run: tools/build_desktop.sh --all-features #--features desktop
+      - run: tools/build_desktop.sh --all-features #--features desktop_clickgui
 
       - uses: actions/upload-artifact@v4
         with:
